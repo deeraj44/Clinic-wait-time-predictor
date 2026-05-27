@@ -1,0 +1,19 @@
+[
+  "queue_depth_on_arrival",
+  "doctors_available",
+  "queue_per_doctor",
+  "hour_sin",
+  "hour_cos",
+  "dow_sin",
+  "dow_cos",
+  "month_sin",
+  "month_cos",
+  "hour_bucket",
+  "weekend_hour",
+  "is_weekend",
+  "is_holiday",
+  "is_booked",
+  "urgency_ord",
+  "hourly_load_factor",
+  "month_season_factor"
+]
