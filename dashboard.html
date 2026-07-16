@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ClearWait — Clinic Wait Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+/* ── Reset & Vars ─────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0d0f12;
+  --surface:   #141720;
+  --surface2:  #1c2030;
+  --border:    rgba(255,255,255,0.07);
+  --border2:   rgba(255,255,255,0.12);
+  --text:      #e8eaf0;
+  --muted:     #6b7280;
+  --accent:    #4fffb0;
+  --accent2:   #ffb347;
+  --danger:    #ff5e6c;
+  --info:      #5ba8ff;
+  --low:       #4fffb0;
+  --moderate:  #ffb347;
+  --high:      #ff8c42;
+  --critical:  #ff5e6c;
+  --font-display: 'Syne', sans-serif;
+  --font-serif:   'Instrument Serif', serif;
+  --font-mono:    'DM Mono', monospace;
+  --radius:    12px;
+  --radius-sm: 7px;
+}
+
+html { font-size: 15px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Background mesh ───────────────────────────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 50% at 80% 10%, rgba(79,255,176,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 60% at 10% 80%, rgba(91,168,255,0.05) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ── Layout ────────────────────────────────────────────────────────────── */
+.app { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 1.5rem 4rem; }
+
+/* ── Header ────────────────────────────────────────────────────────────── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 1.6rem 0 1.2rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2rem;
+}
+.logo {
+  font-family: var(--font-display);
+  font-weight: 800; font-size: 1.3rem; letter-spacing: -0.02em;
+  display: flex; align-items: center; gap: 0.5rem;
+}
+.logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(0.8)} }
+
+.api-status {
+  font-family: var(--font-mono);
+  font-size: 0.72rem; color: var(--muted);
+  display: flex; align-items: center; gap: 0.4rem;
+}
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.status-dot.offline { background: var(--danger); }
+
+/* ── Tab nav ────────────────────────────────────────────────────────────── */
+.tab-nav {
+  display: inline-flex;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 4px; gap: 2px;
+  margin-bottom: 2rem;
+}
+.tab-btn {
+  background: none; border: none; cursor: pointer;
+  font-family: var(--font-display); font-weight: 600; font-size: 0.82rem;
+  color: var(--muted); padding: 7px 18px; border-radius: 8px;
+  transition: all 0.18s;
+  letter-spacing: 0.01em;
+}
+.tab-btn.active { background: var(--surface2); color: var(--text); }
+.tab-btn:hover:not(.active) { color: var(--text); }
+
+/* ── Section ───────────────────────────────────────────────────────────── */
+.section { display: none; }
+.section.active { display: block; animation: fadeIn 0.25s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.4rem 1.5rem;
+}
+.card-title {
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--muted);
+  margin-bottom: 1rem;
+}
+
+/* ── Metric grid ─────────────────────────────────────────────────────── */
+.metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+.metric {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 1.2rem 1.3rem;
+  position: relative; overflow: hidden;
+}
+.metric::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent-color, var(--accent)); opacity: 0.6;
+}
+.metric-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
+.metric-value { font-family: var(--font-mono); font-size: 2rem; font-weight: 500; line-height: 1; }
+.metric-sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.3rem; }
+
+/* ── Grid layouts ────────────────────────────────────────────────────── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+.grid-3-2 { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; margin-bottom: 1rem; }
+
+/* ── Forecast bars ───────────────────────────────────────────────────── */
+.forecast-list { display: flex; flex-direction: column; gap: 0; }
+.forecast-row {
+  display: flex; align-items: center; gap: 0.8rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+.forecast-row:last-child { border-bottom: none; }
+.f-hour { font-family: var(--font-mono); width: 44px; color: var(--muted); font-size: 0.75rem; }
+.f-bar-track { flex: 1; height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+.f-bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s cubic-bezier(.4,0,.2,1); }
+.f-mins { font-family: var(--font-mono); width: 56px; text-align: right; font-size: 0.78rem; font-weight: 500; }
+.f-badge { font-size: 0.65rem; width: 60px; text-align: center; }
+
+/* ── Queue list ──────────────────────────────────────────────────────── */
+.queue-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.queue-item {
+  display: flex; align-items: center; gap: 0.9rem;
+  background: var(--surface2); border-radius: var(--radius-sm);
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  transition: border-color 0.15s;
+}
+.queue-item:hover { border-color: var(--border2); }
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.7rem; font-weight: 700; flex-shrink: 0;
+  font-family: var(--font-mono);
+}
+.q-info { flex: 1; }
+.q-name { font-size: 0.82rem; font-weight: 600; }
+.q-type { font-size: 0.7rem; color: var(--muted); }
+.q-wait { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 500; text-align: right; }
+.q-wait-lbl { font-size: 0.65rem; color: var(--muted); text-align: right; }
+
+/* ── Badge ───────────────────────────────────────────────────────────── */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; padding: 3px 8px; border-radius: 99px;
+}
+.badge-low      { background: rgba(79,255,176,0.12); color: var(--low); }
+.badge-moderate { background: rgba(255,179,71,0.12);  color: var(--moderate); }
+.badge-high     { background: rgba(255,140,66,0.12);  color: var(--high); }
+.badge-critical { background: rgba(255,94,108,0.12);  color: var(--critical); }
+
+/* ── Alert box ───────────────────────────────────────────────────────── */
+.alert {
+  border-radius: var(--radius-sm);
+  padding: 0.85rem 1rem;
+  font-size: 0.78rem; line-height: 1.5;
+  border: 1px solid;
+  margin-top: 1rem;
+}
+.alert-amber { background: rgba(255,179,71,0.07); border-color: rgba(255,179,71,0.2); color: var(--moderate); }
+.alert-green { background: rgba(79,255,176,0.07); border-color: rgba(79,255,176,0.2); color: var(--low); }
+
+/* ── Patient view ────────────────────────────────────────────────────── */
+.dept-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.7rem; margin-bottom: 1.5rem; }
+.dept-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 1rem 1.1rem;
+  cursor: pointer; transition: all 0.15s;
+}
+.dept-card:hover { border-color: var(--border2); transform: translateY(-1px); }
+.dept-card.selected { border-color: var(--accent); border-width: 1.5px; }
+.dept-name { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 0.4rem; }
+.dept-wait { font-family: var(--font-mono); font-size: 1.8rem; font-weight: 500; line-height: 1; margin-bottom: 0.3rem; }
+.dept-load { font-size: 0.7rem; color: var(--muted); }
+
+.wait-hero { text-align: center; padding: 2.5rem 1rem 2rem; }
+.wait-ring {
+  width: 140px; height: 140px; border-radius: 50%;
+  border: 3px solid; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  margin: 0 auto 1.2rem;
+  position: relative;
+}
+.wait-ring::before {
+  content: ''; position: absolute; inset: -8px; border-radius: 50%;
+  border: 1px solid; opacity: 0.2;
+}
+.wait-num { font-family: var(--font-mono); font-size: 2.6rem; font-weight: 500; line-height: 1; }
+.wait-unit { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+.wait-range { font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); margin-bottom: 0.5rem; }
+.wait-note { font-size: 0.82rem; color: var(--muted); max-width: 280px; margin: 0 auto 1.5rem; line-height: 1.5; }
+.cta-btn {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  background: var(--accent); color: #0d0f12;
+  font-family: var(--font-display); font-weight: 700; font-size: 0.82rem;
+  padding: 0.65rem 1.4rem; border-radius: var(--radius-sm);
+  border: none; cursor: pointer; letter-spacing: 0.02em;
+  transition: all 0.15s;
+}
+.cta-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+/* ── Form (predict) ──────────────────────────────────────────────────── */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.form-group { display: flex; flex-direction: column; gap: 0.35rem; }
+.form-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.form-input, .form-select {
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text); font-family: var(--font-mono); font-size: 0.82rem;
+  padding: 0.55rem 0.8rem; border-radius: var(--radius-sm);
+  outline: none; transition: border-color 0.15s; width: 100%;
+}
+.form-input:focus, .form-select:focus { border-color: var(--accent); }
+.form-select option { background: var(--surface2); }
+.predict-btn {
+  width: 100%; margin-top: 0.8rem;
+  background: var(--accent); color: #0d0f12;
+  font-family: var(--font-display); font-weight: 700; font-size: 0.85rem;
+  padding: 0.75rem; border-radius: var(--radius-sm); border: none; cursor: pointer;
+  letter-spacing: 0.02em; transition: all 0.15s;
+}
+.predict-btn:hover { filter: brightness(1.1); }
+.predict-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Result box ──────────────────────────────────────────────────────── */
+.result-box {
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: var(--radius); padding: 1.2rem 1.3rem;
+  margin-top: 1rem; display: none;
+  animation: fadeIn 0.2s ease;
+}
+.result-box.show { display: block; }
+.result-big { font-family: var(--font-mono); font-size: 2.5rem; font-weight: 500; line-height: 1; }
+.result-range { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); margin-top: 0.2rem; }
+.result-rec { font-size: 0.8rem; color: var(--muted); margin-top: 0.8rem; line-height: 1.5; }
+
+/* ── Forecast chart ──────────────────────────────────────────────────── */
+.chart-bars {
+  display: flex; align-items: flex-end; gap: 4px;
+  height: 100px; padding: 0 4px;
+}
+.chart-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.chart-bar {
+  width: 100%; border-radius: 3px 3px 0 0;
+  transition: height 0.5s cubic-bezier(.4,0,.2,1);
+  min-height: 2px; cursor: pointer;
+}
+.chart-bar:hover { filter: brightness(1.3); }
+.chart-label { font-family: var(--font-mono); font-size: 0.6rem; color: var(--muted); }
+
+/* ── Loading spinner ─────────────────────────────────────────────────── */
+.spinner {
+  width: 18px; height: 18px; border: 2px solid var(--border2);
+  border-top-color: var(--accent); border-radius: 50%;
+  animation: spin 0.7s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Offline banner ─────────────────────────────────────────────────── */
+.offline-banner {
+  background: rgba(255,94,108,0.08); border: 1px solid rgba(255,94,108,0.2);
+  border-radius: var(--radius-sm); padding: 0.7rem 1rem;
+  font-size: 0.78rem; color: var(--danger);
+  margin-bottom: 1rem; display: none;
+}
+.offline-banner.show { display: block; }
+
+/* ── Scrollbar ───────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <span class="logo-dot"></span>
+      ClearWait
+    </div>
+    <div class="api-status">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">checking api…</span>
+    </div>
+  </header>
+
+  <!-- Offline banner -->
+  <div class="offline-banner" id="offlineBanner">
+    ⚠ API offline — start the server: <code>uvicorn main:app --reload</code> &nbsp;|&nbsp; Showing demo data below.
+  </div>
+
+  <!-- Tab nav -->
+  <div class="tab-nav">
+    <button class="tab-btn active" onclick="switchTab('staff')">Staff Dashboard</button>
+    <button class="tab-btn" onclick="switchTab('patient')">Patient View</button>
+    <button class="tab-btn" onclick="switchTab('predict')">Live Predict</button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       STAFF DASHBOARD
+  ════════════════════════════════════════════════ -->
+  <div class="section active" id="staff">
+
+    <!-- Metrics -->
+    <div class="metric-grid">
+      <div class="metric" style="--accent-color:var(--low)">
+        <div class="metric-label">Current wait</div>
+        <div class="metric-value" id="s-cur-wait" style="color:var(--moderate)">—</div>
+        <div class="metric-sub" id="s-cur-sub">loading…</div>
+      </div>
+      <div class="metric" style="--accent-color:var(--info)">
+        <div class="metric-label">Queue now</div>
+        <div class="metric-value" id="s-queue">—</div>
+        <div class="metric-sub">patients waiting</div>
+      </div>
+      <div class="metric" style="--accent-color:var(--accent)">
+        <div class="metric-label">Model MAE</div>
+        <div class="metric-value" id="s-mae">—<span style="font-size:1rem"> min</span></div>
+        <div class="metric-sub" id="s-r2">R² loading…</div>
+      </div>
+    </div>
+
+    <!-- Forecast + Queue -->
+    <div class="grid-3-2">
+      <div class="card">
+        <div class="card-title">Hourly Forecast — Today</div>
+        <div class="chart-bars" id="forecastChart">
+          <!-- filled by JS -->
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:0.5rem">
+          <span style="font-size:0.7rem;color:var(--muted)" id="bestTime">Best: —</span>
+          <span style="font-size:0.7rem;color:var(--danger)" id="worstTime">Peak: —</span>
+        </div>
+        <div class="forecast-list" style="margin-top:1rem" id="forecastList">
+          <div style="color:var(--muted);font-size:0.8rem">Loading forecast…</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Current Queue</div>
+        <div class="queue-list" id="queueList">
+          <!-- demo data -->
+        </div>
+        <div class="alert alert-amber" id="staffAlert" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       PATIENT VIEW
+  ════════════════════════════════════════════════ -->
+  <div class="section" id="patient">
+    <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">Select a department to see current wait times.</p>
+
+    <div class="dept-grid" id="deptGrid">
+      <!-- filled by JS -->
+    </div>
+
+    <div class="grid-2">
+      <div class="card" style="text-align:left">
+        <div class="wait-hero" style="padding:1.5rem 0.5rem 1rem">
+          <div class="wait-ring" id="waitRing" style="border-color:var(--moderate);margin-bottom:0.9rem">
+            <div class="wait-num" id="patWaitNum" style="color:var(--moderate)">—</div>
+            <div class="wait-unit">min wait</div>
+            <div style="position:absolute;inset:-8px;border-radius:50%;border:1px solid var(--moderate);opacity:0.2"></div>
+          </div>
+          <div class="wait-range" id="patRange">—</div>
+          <div class="wait-note" id="patNote">Select a department above.</div>
+          <button class="cta-btn" onclick="switchTab('predict')">Get precise estimate →</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Best times to visit today</div>
+        <div class="forecast-list" id="patForecast">
+          <div style="color:var(--muted);font-size:0.8rem">Select a department to load forecast.</div>
+        </div>
+        <div class="alert alert-green" id="patTip" style="margin-top:0.8rem">
+          💡 Tip: mornings 7–9 AM and afternoons 2–4 PM typically have shortest waits.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       LIVE PREDICT
+  ════════════════════════════════════════════════ -->
+  <div class="section" id="predict">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Patient Input</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Queue depth</label>
+            <input class="form-input" type="number" id="f-queue" value="8" min="0" max="100"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Doctors available</label>
+            <input class="form-input" type="number" id="f-doctors" value="5" min="1" max="20"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Hour of day</label>
+            <input class="form-input" type="number" id="f-hour" value="14" min="0" max="23"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Day of week (0=Mon)</label>
+            <input class="form-input" type="number" id="f-dow" value="2" min="0" max="6"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Month</label>
+            <input class="form-input" type="number" id="f-month" value="6" min="1" max="12"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Urgency</label>
+            <select class="form-select" id="f-urgency">
+              <option value="low">Low — minor</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High — urgent</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Hourly load factor</label>
+            <input class="form-input" type="number" id="f-load" value="1.5" min="0.1" max="3" step="0.1"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Season factor</label>
+            <input class="form-input" type="number" id="f-season" value="1.0" min="0.5" max="2" step="0.05"/>
+          </div>
+        </div>
+        <div style="display:flex;gap:0.7rem;margin-top:0.8rem;font-size:0.78rem;align-items:center">
+          <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer">
+            <input type="checkbox" id="f-weekend" style="accent-color:var(--accent)"/>
+            <span style="color:var(--muted)">Weekend</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer">
+            <input type="checkbox" id="f-holiday" style="accent-color:var(--accent)"/>
+            <span style="color:var(--muted)">Holiday</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer">
+            <input type="checkbox" id="f-booked" style="accent-color:var(--accent)"/>
+            <span style="color:var(--muted)">Booked appt</span>
+          </label>
+        </div>
+        <button class="predict-btn" id="predictBtn" onclick="runPredict()">Predict Wait Time</button>
+      </div>
+
+      <div>
+        <div class="result-box" id="resultBox">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div>
+              <div style="font-size:0.7rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin-bottom:0.4rem">Predicted wait</div>
+              <div class="result-big" id="res-mins">—</div>
+              <div class="result-range" id="res-range">— min</div>
+            </div>
+            <span class="badge" id="res-badge">—</span>
+          </div>
+          <div class="result-rec" id="res-rec"></div>
+        </div>
+
+        <div class="card" style="margin-top:1rem">
+          <div class="card-title">How the model works</div>
+          <div style="font-size:0.78rem;color:var(--muted);line-height:1.7">
+            <div style="margin-bottom:0.5rem">XGBoost regressor trained on <strong style="color:var(--text)">45,132 visits</strong> Jan–Oct 2024.</div>
+            <div style="display:flex;flex-direction:column;gap:0.35rem">
+              <div>🏆 <strong style="color:var(--text)">Queue depth</strong> — strongest signal (corr 0.86)</div>
+              <div>⏰ <strong style="color:var(--text)">Hour × weekend</strong> — cyclical + interaction</div>
+              <div>👨‍⚕️ <strong style="color:var(--text)">Queue per doctor</strong> — supply/demand ratio</div>
+              <div>📅 <strong style="color:var(--text)">Seasonality</strong> — month × holiday flags</div>
+            </div>
+            <div style="margin-top:0.8rem;padding-top:0.8rem;border-top:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr;gap:0.4rem">
+              <div>MAE <strong style="color:var(--accent)" id="info-mae">—</strong> min</div>
+              <div>R² <strong style="color:var(--accent)" id="info-r2">—</strong></div>
+              <div>Within 10 min <strong style="color:var(--accent)" id="info-w10">—</strong>%</div>
+              <div>Within 15 min <strong style="color:var(--accent)" id="info-w15">—</strong>%</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = 'http://127.0.0.1:8000';
+let apiOnline = false;
+let modelMetrics = {};
+
+// ── Colour helpers ──────────────────────────────────────────────────────
+const loadColor = l => ({'low':'var(--low)','moderate':'var(--moderate)','high':'var(--high)','critical':'var(--critical)'}[l] || 'var(--muted)');
+const badgeClass = l => `badge badge-${l}`;
+const fmtWait = m => m < 1 ? '< 1 min' : `${Math.round(m)} min`;
+
+// ── Tab switch ──────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.classList.toggle('active', ['staff','patient','predict'][i] === tab);
+  });
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById(tab).classList.add('active');
+}
+
+// ── API health ──────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(`${API}/health`, {signal: AbortSignal.timeout(3000)});
+    const d = await r.json();
+    apiOnline = true;
+    modelMetrics = d;
+    document.getElementById('statusDot').classList.remove('offline');
+    document.getElementById('statusText').textContent = `api online · MAE ${d.model_mae} min`;
+    document.getElementById('offlineBanner').classList.remove('show');
+    document.getElementById('s-mae').innerHTML = `${d.model_mae}<span style="font-size:1rem"> min</span>`;
+    document.getElementById('s-r2').textContent = `R² ${d.model_r2}`;
+    loadModelInfo();
+  } catch {
+    apiOnline = false;
+    document.getElementById('statusDot').classList.add('offline');
+    document.getElementById('statusText').textContent = 'api offline';
+    document.getElementById('offlineBanner').classList.add('show');
+    loadDemo();
+  }
+}
+
+async function loadModelInfo() {
+  try {
+    const r = await fetch(`${API}/model/info`);
+    const d = await r.json();
+    document.getElementById('info-mae').textContent = d.metrics.mae;
+    document.getElementById('info-r2').textContent  = d.metrics.r2;
+    document.getElementById('info-w10').textContent = d.metrics.within_10;
+    document.getElementById('info-w15').textContent = d.metrics.within_15;
+    document.getElementById('s-mae').innerHTML = `${d.metrics.mae}<span style="font-size:1rem"> min</span>`;
+    document.getElementById('s-r2').textContent = `R² ${d.metrics.r2}`;
+  } catch {}
+}
+
+// ── Forecast ────────────────────────────────────────────────────────────
+async function loadForecast(dow, month, doctors) {
+  const now = new Date();
+  dow    = dow    ?? now.getDay() === 0 ? 6 : now.getDay()-1;
+  month  = month  ?? now.getMonth()+1;
+  doctors= doctors ?? 5;
+
+  let data;
+  if (apiOnline) {
+    const r = await fetch(`${API}/forecast?day_of_week=${dow}&month=${month}&doctors=${doctors}`);
+    data = await r.json();
+  } else {
+    data = demoForecast(dow);
+  }
+
+  // mini bar chart
+  const chart = document.getElementById('forecastChart');
+  const hours = data.hourly_forecast;
+  const maxW  = Math.max(...hours.map(h => h.predicted_wait_min), 1);
+  chart.innerHTML = hours.map(h => {
+    const pct = (h.predicted_wait_min / maxW) * 90;
+    const col = loadColor(h.load_level);
+    return `<div class="chart-bar-wrap">
+      <div class="chart-bar" style="height:${pct}px;background:${col}" title="${h.hour}:00 — ${h.predicted_wait_min} min"></div>
+      <div class="chart-label">${h.hour}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('bestTime').textContent  = `Best: ${data.best_time}`;
+  document.getElementById('worstTime').textContent = `Peak: ${data.worst_time}`;
+
+  // text forecast (show 6 key hours)
+  const keyHours = hours.filter((_,i) => i % 2 === 0).slice(0,8);
+  const maxFW = Math.max(...keyHours.map(h => h.predicted_wait_min),1);
+  document.getElementById('forecastList').innerHTML = keyHours.map(h => {
+    const pct = Math.min(100, (h.predicted_wait_min / maxFW) * 100);
+    const col = loadColor(h.load_level);
+    return `<div class="forecast-row">
+      <span class="f-hour">${String(h.hour).padStart(2,'0')}:00</span>
+      <div class="f-bar-track"><div class="f-bar-fill" style="width:${pct}%;background:${col}"></div></div>
+      <span class="f-mins" style="color:${col}">${Math.round(h.predicted_wait_min)} min</span>
+      <span class="f-badge"><span class="badge badge-${h.load_level}">${h.load_level}</span></span>
+    </div>`;
+  }).join('');
+
+  // patient forecast (best 5 hours)
+  const sorted = [...hours].sort((a,b) => a.predicted_wait_min - b.predicted_wait_min).slice(0,5);
+  document.getElementById('patForecast').innerHTML = sorted.map(h => {
+    const col = loadColor(h.load_level);
+    const pct = Math.min(100,(h.predicted_wait_min/maxW)*100);
+    return `<div class="forecast-row">
+      <span class="f-hour">${String(h.hour).padStart(2,'0')}:00</span>
+      <div class="f-bar-track"><div class="f-bar-fill" style="width:${pct}%;background:${col}"></div></div>
+      <span class="f-mins" style="color:${col}">${Math.round(h.predicted_wait_min)} min</span>
+    </div>`;
+  }).join('');
+
+  return data;
+}
+
+// ── Demo data (when API offline) ────────────────────────────────────────
+function demoForecast(dow) {
+  const loads = [0,0,0,0,0,0,0,3,6,10,18,24,19,22,28,35,40,52,58,46,30,15,0,0];
+  const hours = [];
+  for (let h=7;h<22;h++){
+    const w = loads[h] * (dow>=5?1.5:1);
+    const lv = w<15?'low':w<35?'moderate':w<55?'high':'critical';
+    hours.push({hour:h,predicted_wait_min:w,load_level:lv});
+  }
+  const best  = hours.reduce((a,b)=>a.predicted_wait_min<b.predicted_wait_min?a:b);
+  const worst = hours.reduce((a,b)=>a.predicted_wait_min>b.predicted_wait_min?a:b);
+  return {hourly_forecast:hours,best_time:`${best.hour}:00 (${best.predicted_wait_min} min)`,worst_time:`${worst.hour}:00 (${worst.predicted_wait_min} min)`};
+}
+
+function loadDemo() {
+  const demo = demoForecast(new Date().getDay());
+  // Fill metrics with demo values
+  document.getElementById('s-mae').innerHTML = `10.2<span style="font-size:1rem"> min</span>`;
+  document.getElementById('s-r2').textContent = `R² 0.862`;
+  document.getElementById('info-mae').textContent = '10.16';
+  document.getElementById('info-r2').textContent  = '0.862';
+  document.getElementById('info-w10').textContent = '66.7';
+  document.getElementById('info-w15').textContent = '78.8';
+  renderForecastFromData(demo);
+  buildQueue(12, 'moderate');
+  buildDepts();
+}
+
+function renderForecastFromData(data){
+  const hours  = data.hourly_forecast;
+  const maxW   = Math.max(...hours.map(h=>h.predicted_wait_min),1);
+  document.getElementById('forecastChart').innerHTML = hours.map(h=>{
+    const pct=(h.predicted_wait_min/maxW)*90;
+    return `<div class="chart-bar-wrap">
+      <div class="chart-bar" style="height:${pct}px;background:${loadColor(h.load_level)}"></div>
+      <div class="chart-label">${h.hour}</div>
+    </div>`;
+  }).join('');
+  document.getElementById('bestTime').textContent  = `Best: ${data.best_time}`;
+  document.getElementById('worstTime').textContent = `Peak: ${data.worst_time}`;
+  const keyHours=hours.filter((_,i)=>i%2===0).slice(0,8);
+  document.getElementById('forecastList').innerHTML=keyHours.map(h=>{
+    const pct=Math.min(100,(h.predicted_wait_min/maxW)*100);
+    const col=loadColor(h.load_level);
+    return `<div class="forecast-row">
+      <span class="f-hour">${String(h.hour).padStart(2,'0')}:00</span>
+      <div class="f-bar-track"><div class="f-bar-fill" style="width:${pct}%;background:${col}"></div></div>
+      <span class="f-mins" style="color:${col}">${Math.round(h.predicted_wait_min)} min</span>
+      <span class="f-badge"><span class="badge badge-${h.load_level}">${h.load_level}</span></span>
+    </div>`;
+  }).join('');
+}
+
+// ── Build demo queue ────────────────────────────────────────────────────
+function buildQueue(depth, loadLv) {
+  const patients = [
+    {initials:'AK',name:'Aisha K.',type:'Booked · Routine',wait:2,bg:'rgba(91,168,255,0.15)',tc:'var(--info)'},
+    {initials:'BM',name:'Ben M.',type:'Walk-in · Fever',wait:18,bg:'rgba(255,179,71,0.15)',tc:'var(--moderate)'},
+    {initials:'CL',name:'Clara L.',type:'Walk-in · Chest pain',wait:0,bg:'rgba(255,94,108,0.15)',tc:'var(--critical)',priority:true},
+    {initials:'DT',name:'Daniel T.',type:'Walk-in · Laceration',wait:26,bg:'rgba(79,255,176,0.12)',tc:'var(--low)'},
+    {initials:'EW',name:'Emma W.',type:'Booked · Follow-up',wait:33,bg:'rgba(255,179,71,0.15)',tc:'var(--high)'},
+  ];
+  document.getElementById('s-queue').textContent = depth;
+  document.getElementById('s-cur-wait').style.color = loadColor(loadLv);
+  document.getElementById('queueList').innerHTML = patients.map(p=>`
+    <div class="queue-item">
+      <div class="avatar" style="background:${p.bg};color:${p.tc}">${p.initials}</div>
+      <div class="q-info">
+        <div class="q-name">${p.name}</div>
+        <div class="q-type">${p.type}</div>
+      </div>
+      <div>
+        <div class="q-wait" style="color:${p.tc}">${p.priority?'NOW':p.wait+' min'}</div>
+        <div class="q-wait-lbl">${p.priority?'priority':'est. wait'}</div>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('staffAlert').style.display='block';
+  document.getElementById('staffAlert').textContent=
+    '⚡ AI alert: walk-in surge predicted 17:00–20:00 today (+40%). Consider calling in backup staff.';
+}
+
+// ── Departments (patient view) ──────────────────────────────────────────
+const DEPTS = [
+  {name:'General',wait:23,low:13,high:33,load:'moderate'},
+  {name:'Urgent Care',wait:44,low:34,high:54,load:'high'},
+  {name:'Blood Tests',wait:8,low:5,high:11,load:'low'},
+  {name:'Pharmacy',wait:15,low:9,high:21,load:'low'},
+];
+
+function buildDepts(waits) {
+  const depts = waits || DEPTS;
+  document.getElementById('deptGrid').innerHTML = depts.map((d,i)=>`
+    <div class="dept-card${i===0?' selected':''}" onclick="selectDept(${i})">
+      <div class="dept-name">${d.name}</div>
+      <div class="dept-wait" style="color:${loadColor(d.load)}">${Math.round(d.wait)}</div>
+      <div class="dept-load">${d.load}</div>
+    </div>`).join('');
+  selectDept(0, depts);
+}
+
+function selectDept(idx, depts) {
+  const d = (depts||DEPTS)[idx];
+  document.querySelectorAll('.dept-card').forEach((c,i)=>c.classList.toggle('selected',i===idx));
+  const col = loadColor(d.load);
+  document.getElementById('waitRing').style.borderColor = col;
+  document.getElementById('patWaitNum').style.color = col;
+  document.getElementById('patWaitNum').textContent = Math.round(d.wait);
+  document.getElementById('patRange').textContent = `${d.low}–${d.high} min range`;
+  const notes = {low:'Quiet — great time to come in.',moderate:'Moderate — good time to visit.',high:'Busy — consider waiting if non-urgent.',critical:'Very busy — visit another clinic if possible.'};
+  document.getElementById('patNote').textContent = notes[d.load];
+}
+
+// ── Live predict ────────────────────────────────────────────────────────
+async function runPredict() {
+  const btn = document.getElementById('predictBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Predicting…';
+
+  const dow = parseInt(document.getElementById('f-dow').value);
+  const payload = {
+    queue_depth:         parseInt(document.getElementById('f-queue').value),
+    doctors_available:   parseInt(document.getElementById('f-doctors').value),
+    hour_of_day:         parseInt(document.getElementById('f-hour').value),
+    day_of_week:         dow,
+    month:               parseInt(document.getElementById('f-month').value),
+    is_weekend:          document.getElementById('f-weekend').checked,
+    is_holiday:          document.getElementById('f-holiday').checked,
+    is_booked:           document.getElementById('f-booked').checked,
+    urgency:             document.getElementById('f-urgency').value,
+    hourly_load_factor:  parseFloat(document.getElementById('f-load').value),
+    month_season_factor: parseFloat(document.getElementById('f-season').value),
+  };
+
+  // Auto-fix weekend flag
+  payload.is_weekend = dow >= 5;
+
+  let result;
+  if (apiOnline) {
+    try {
+      const r = await fetch(`${API}/predict`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      result = await r.json();
+    } catch {
+      result = null;
+    }
+  }
+
+  if (!result) {
+    // offline demo calc
+    const base = payload.queue_depth * 4.5 / Math.max(payload.doctors_available,1);
+    const w = Math.max(0, base * payload.hourly_load_factor * (payload.is_weekend?1.5:1));
+    const lv = w<15?'low':w<35?'moderate':w<55?'high':'critical';
+    result = {predicted_wait_min:Math.round(w),confidence_range_low:Math.max(0,Math.round(w-10)),confidence_range_high:Math.round(w+10),load_level:lv,recommendation:'API offline — estimate only.'};
+  }
+
+  const box = document.getElementById('resultBox');
+  const col = loadColor(result.load_level);
+  box.classList.add('show');
+  document.getElementById('res-mins').style.color = col;
+  document.getElementById('res-mins').textContent  = `${Math.round(result.predicted_wait_min)} min`;
+  document.getElementById('res-range').textContent = `${result.confidence_range_low}–${result.confidence_range_high} min range`;
+  document.getElementById('res-badge').className   = badgeClass(result.load_level);
+  document.getElementById('res-badge').textContent  = result.load_level;
+  document.getElementById('res-rec').textContent    = result.recommendation;
+
+  btn.disabled = false;
+  btn.textContent = 'Predict Wait Time';
+}
+
+// ── Init ────────────────────────────────────────────────────────────────
+async function init() {
+  await checkHealth();
+  if (apiOnline) {
+    const now = new Date();
+    const dow   = now.getDay()===0?6:now.getDay()-1;
+    const month = now.getMonth()+1;
+    await loadForecast(dow, month, 5);
+
+    // current wait from forecast
+    const hr = now.getHours();
+    try {
+      const r = await fetch(`${API}/predict`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        queue_depth:8,doctors_available:5,hour_of_day:hr,day_of_week:dow,month:month,
+        is_weekend:dow>=5,is_holiday:false,is_booked:false,urgency:'low',
+        hourly_load_factor:1.2,month_season_factor:1.0
+      })});
+      const d = await r.json();
+      document.getElementById('s-cur-wait').textContent  = `${Math.round(d.predicted_wait_min)} min`;
+      document.getElementById('s-cur-sub').textContent   = d.recommendation.slice(0,40)+'…';
+      document.getElementById('s-cur-wait').style.color  = loadColor(d.load_level);
+      buildQueue(8, d.load_level);
+    } catch {}
+    buildDepts();
+  }
+}
+
+init();
+</script>
+</body>
+</html>
